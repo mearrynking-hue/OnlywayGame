@@ -4,7 +4,7 @@ using UnityEngine;
 public class ShipController : MonoBehaviour
 {
     public float speed = 6f;
-    public float padding = 0.75f;   // половина корабля: 48 px / PPU 32 / 2
+    public float padding = 0.75f;   // половина корабля
 
     void Update()
     {
