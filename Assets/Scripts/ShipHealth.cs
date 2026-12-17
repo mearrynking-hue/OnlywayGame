@@ -13,14 +13,18 @@ public class ShipHealth : MonoBehaviour
 
     void Awake() { Current = maxHealth; }
 
-    void OnTriggerEnter2D(Collider2D other)
+    public void TakeDamage()
     {
-        if (!other.TryGetComponent<Debris>(out _)) return;
-        if (Time.time < invulUntil) return;
+        if (Current <= 0 || Time.time < invulUntil) return;
 
         Current--;
         invulUntil = Time.time + invulnerableTime;
         if (Current <= 0) GameManager.Instance.Lose();
+    }
+
+    void OnTriggerEnter2D(Collider2D other)
+    {
+        if (other.TryGetComponent<Debris>(out _)) TakeDamage();
     }
 
     void Update()
