@@ -1,17 +1,14 @@
 using System;
 using UnityEngine;
-using LevelGen;   // ObstacleFieldGenerator.cs (путь ищет A*)
+using LevelGen;
 
-// Масштаб: PPU 32, экран 960x540 => 30 x 16.875 юнитов. Строит поле мусора из твоего генератора. Оси те же, что в прототипе:
-// Y генератора = вдоль уровня (старт внизу -> финиш вверху), X = поперёк.
-// Камера и корабль остаются на экране, а поле едет вниз с постоянной скоростью.
-// Со стороны игрока это выглядит как полёт вверх.
+
 public class LevelBuilder : MonoBehaviour
 {
     public LevelSettings settings = new LevelSettings
     {
-        Length = 200f,        // длина уровня в юнитах
-        MinPassage = 1.5f,    // должно быть >= диаметра коллайдера корабля
+        Length = 200f,
+        MinPassage = 1.5f,
         StartSafeZone = 8f,
         EndSafeZone = 6f,
         TargetCount = 500,
@@ -19,18 +16,18 @@ public class LevelBuilder : MonoBehaviour
         MaxRadius = 3f,
         GapStart = 3f,
         GapEnd = 1.8f
-        // Width выставляется автоматически по ширине экрана
+        
     };
 
     public bool useFixedSeed;
     public int fixedSeed = 12345;
     public GameObject debrisPrefab;
-    public Transform field;            // пустой объект-родитель, он и едет вниз
+    public Transform field;
     public Transform ship;
-    public float scrollSpeed = 4f;     // постоянная скорость (по GDD); уровень ~ Length / scrollSpeed секунд
+    public float scrollSpeed = 4f;
     public float destructibleMaxRadius = 1.5f;
 
-    public float Progress { get; private set; }   // 0..1, можно вывести в UI
+    public float Progress { get; private set; }
     bool running;
 
     void Start()
@@ -39,12 +36,11 @@ public class LevelBuilder : MonoBehaviour
         GameManager.CurrentSeed = seed;
 
         var cam = Camera.main;
-        settings.Width = cam.orthographicSize * cam.aspect * 2f;   // поле ровно по ширине экрана
+        settings.Width = cam.orthographicSize * cam.aspect * 2f;
 
-        // начало уровня (Y = 0) находится на уровне корабля, мусор появляется сверху
         field.position = new Vector3(0f, ship.position.y, 0f);
 
-        settings.DestructibleMaxRadius = destructibleMaxRadius;   // генератор должен знать, какие обломки разрушаемые
+        settings.DestructibleMaxRadius = destructibleMaxRadius;
 
         foreach (var o in ObstacleFieldGenerator.Generate(settings, seed))
         {
@@ -60,7 +56,7 @@ public class LevelBuilder : MonoBehaviour
         if (!running) return;
         field.position += Vector3.down * scrollSpeed * Time.deltaTime;
 
-        float travelled = ship.position.y - field.position.y;           // сколько уровня уже пройдено
+        float travelled = ship.position.y - field.position.y;
         float finish = settings.Length - settings.EndSafeZone;
         Progress = Mathf.Clamp01(travelled / finish);
 

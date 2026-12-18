@@ -5,7 +5,7 @@ public class SceneLoader: MonoBehaviour
 {
     public void LoadStoryScene()
     {
-        SceneManager.LoadScene("Game"); //temporary
+        SceneManager.LoadScene("Story");
     }
 
     public void QuitGame()

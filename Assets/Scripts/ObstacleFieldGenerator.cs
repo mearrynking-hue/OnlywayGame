@@ -3,6 +3,7 @@ using System.Collections.Generic;
 
 namespace LevelGen
 {
+    //point on the field and obstacle
     public struct Vec2
     {
         public float X, Y;
@@ -18,37 +19,33 @@ namespace LevelGen
     [System.Serializable]
     public class LevelSettings
     {
-        // Размер уровня
+        //size of the field
         public float Width = 60f;
         public float Length = 200f;
 
-        // Проходимость и безопасные зоны
+        //passability and safe zones
         public float MinPassage = 2f;
         public float StartSafeZone = 15f;
         public float EndSafeZone = 10f;
 
-        // Коридор
+        //corridor
         public float GapStart = 6f;
         public float GapEnd = 2.5f;
-        public float CellSize = 2f;
-        public float PathRoughness = 9f;// 0 = путь почти прямой, больше = сильнее петляет
+        public float CellSize = 2f; //cell size for A*
+        public float PathRoughness = 9f;//how not straight the path is
         public int BlockerCount = 3;
 
-        // Остальное поле
+        //about obstacles
         public int TargetCount = 150;
         public int AttemptsPerObstacle = 40;
         public float MinRadius = 1f;
         public float MaxRadius = 6f;
-        public float SizeBias = 2.5f;// >1 => много мелких и мало крупных
+        public float SizeBias = 2.5f;//>1 => many small and few large
         public float FillGap = 0.4f;
         public float DestructibleMaxRadius = 1.5f;
     }
 
-    // Генератор
-    // A* ищет самый дешёвый путь снизу вверх по сетке со случайными стоимостями клеток
-    // Вокруг найденного пути остаётся свободный коридор
-    // На пути ставятся несколько разрушаемых обломков всё остальное поле заполняется обычными
-
+    //Generator
     public static class ObstacleFieldGenerator
     {
         public static List<Obstacle> Generate(LevelSettings s, int? seed = null)
@@ -61,18 +58,18 @@ namespace LevelGen
 
             float yLo = s.StartSafeZone;
             float yHi = s.Length - s.EndSafeZone;
-            var result = new List<Obstacle>();
-            if (yHi <= yLo) return result;
+            var result = new List<Obstacle>(); //where obstacles are
+            if (yHi <= yLo) return result; //if the field is too short, return empty
 
-            // Путь
-            List<Vec2> path = FindPath(s, rng, yLo, yHi, gapStart);
+            //Path
+            List<Vec2> path = FindPath(s, rng, yLo, yHi, gapStart); //вызывает findpath ---------------------------------------------
 
-            var grid = new SpatialGrid(s.MaxRadius * 2f + s.FillGap);
+            var grid = new SpatialGrid(s.MaxRadius * 2f + s.FillGap); // looking for neighbors
 
-            // Разрушаемые обломки
+            //destructible obstacles
             for (int i = 1; i <= s.BlockerCount; i++)
             {
-                Vec2 p = PointAlong(path, (float)i / (s.BlockerCount + 1));
+                Vec2 p = PointAlong(path, (float)i / (s.BlockerCount + 1)); // point at 1/4, 2/4, 3/4
                 float w = CorridorWidth(s, gapStart, gapEnd, p.Y);
                 float r = Math.Min(Math.Max(w * 0.4f, s.MinRadius), s.DestructibleMaxRadius);
                 var b = new Obstacle { Position = p, Radius = r };
@@ -80,18 +77,18 @@ namespace LevelGen
                 grid.Add(b);
             }
 
-            // Радиусы
+            //Radiuses ------------------------ обломки
             var radii = new List<float>(s.TargetCount);
             for (int i = 0; i < s.TargetCount; i++)
             {
-                double t = Math.Pow(rng.NextDouble(), s.SizeBias);
+                double t = Math.Pow(rng.NextDouble(), s.SizeBias); // more smaller ones
                 radii.Add(s.MinRadius + (float)t * (s.MaxRadius - s.MinRadius));
             }
-            radii.Sort((a, b) => b.CompareTo(a));
+            radii.Sort((a, b) => b.CompareTo(a)); //big first
 
             float reach = s.MaxRadius + gapStart * 0.5f;
 
-            foreach (float r in radii)
+            foreach (float r in radii) //putting obstacles on the field ----------------------- рандомно раставляет обломки если место свободно
             {
                 float yMin = yLo + r;
                 float yMax = yHi - r;
@@ -117,28 +114,27 @@ namespace LevelGen
                 }
             }
 
-            result.Sort((a, b) => a.Position.Y.CompareTo(b.Position.Y));
+            result.Sort((a, b) => a.Position.Y.CompareTo(b.Position.Y)); // from bottom to top
             return result;
         }
 
-        // A*
-
+        //A*
         static List<Vec2> FindPath(LevelSettings s, Random rng, float yLo, float yHi, float gapStart)
         {
-            float cellSize = Math.Max(s.CellSize, 0.5f);
-            int cols = Math.Max(3, (int)Math.Ceiling(s.Width / cellSize));
-            int rows = Math.Max(2, (int)Math.Ceiling((yHi - yLo) / cellSize));
-            float cw = s.Width / cols;
-            float ch = (yHi - yLo) / rows;
+            float cellSize = Math.Max(s.CellSize, 0.5f); //желаемый размер клетки -------------------------
+            int cols = Math.Max(3, (int)Math.Ceiling(s.Width / cellSize)); //размер клеток и сетка, количество рядов и столбцов ----------------------
+            int rows = Math.Max(2, (int)Math.Ceiling((yHi - yLo) / cellSize)); //сетка не может быть меньше этого
+            float cw = s.Width / cols; //width
+            float ch = (yHi - yLo) / rows; //height
             float startX = s.Width * 0.5f;
 
-            // колонки
+            //collumns where you path can go
             float margin = gapStart * 0.5f + 0.25f;
             var allowed = new bool[cols];
             bool any = false;
             for (int c = 0; c < cols; c++)
             {
-                float cx = (c + 0.5f) * cw;
+                float cx = (c + 0.5f) * cw; //center of the column
                 allowed[c] = cx >= margin && cx <= s.Width - margin;
                 any |= allowed[c];
             }
@@ -153,12 +149,12 @@ namespace LevelGen
                 if (d < bestDist) { bestDist = d; startCol = c; }
             }
 
-            float[] cost = BuildCostField(rows, cols, s.PathRoughness, rng);
+            float[] cost = BuildCostField(rows, cols, s.PathRoughness, rng); //вызов ----------------------------------------
 
             int total = rows * cols;
-            var g = new float[total];
-            var parent = new int[total];
-            var closed = new bool[total];
+            var g = new float[total]; //cost of the best
+            var parent = new int[total];//where came from
+            var closed = new bool[total];//already processed
             for (int i = 0; i < total; i++) { g[i] = float.MaxValue; parent[i] = -1; }
 
             int[] dcs = { -1, 1, 0, -1, 1 };
@@ -166,40 +162,40 @@ namespace LevelGen
 
             int start = startCol;
             g[start] = 0f;
-            var open = new MinHeap();
+            var open = new MinHeap(); //cells queue for checking
             open.Push((rows - 1) * ch, start);
+            int goal = -1; //finish in not found
 
-            int goal = -1;
             while (open.Count > 0)
             {
-                int cur = open.Pop();
+                int cur = open.Pop(); //cheapest cell ---------------------- находит самую дешёвую клетку в очереди
                 if (closed[cur]) continue;
                 closed[cur] = true;
 
                 int row = cur / cols, col = cur % cols;
                 if (row == rows - 1) { goal = cur; break; }
 
-                for (int k = 0; k < 5; k++)
+                for (int k = 0; k < 5; k++) //checking 5 neoghbours -------------- проверяет соседей клетки
                 {
                     int nc = col + dcs[k], nr = row + drs[k];
                     if (nc < 0 || nc >= cols || nr >= rows || !allowed[nc]) continue;
-                    int next = nr * cols + nc;
+                    int next = nr * cols + nc; //neighbour number
                     if (closed[next]) continue;
 
-                    float step = (float)Math.Sqrt((dcs[k] * cw) * (dcs[k] * cw) + (drs[k] * ch) * (drs[k] * ch));
-                    float ng = g[cur] + cost[next] * step;
-                    if (ng < g[next])
+                    float step = (float)Math.Sqrt((dcs[k] * cw) * (dcs[k] * cw) + (drs[k] * ch) * (drs[k] * ch)); //lenght of the step
+                    float ng = g[cur] + cost[next] * step; //cost of the path
+                    if (ng < g[next]) //checking of its cheaper if before
                     {
                         g[next] = ng;
                         parent[next] = cur;
-                        float h = (rows - 1 - nr) * ch;// минимальная стоимость до финиша
-                        open.Push(ng + h, next);
+                        float h = (rows - 1 - nr) * ch;//checking how far to the finish
+                        open.Push(ng + h, next);//f = g + h
                     }
                 }
             }
 
             var path = new List<Vec2>();
-            path.Add(new Vec2(startX, yLo));
+            path.Add(new Vec2(startX, yLo)); //first point ----------------------------- первая точка пути
             if (goal >= 0)
             {
                 var cells = new List<int>();
@@ -216,30 +212,30 @@ namespace LevelGen
             return path;
         }
 
-        // Случайный рельеф
+        //random generation of the cell costs
         static float[] BuildCostField(int rows, int cols, float roughness, Random rng)
         {
-            const int Lattice = 4;
+            const int Lattice = 4; //random cost every 4 cells --------------------------------------
             int lr = rows / Lattice + 2, lc = cols / Lattice + 2;
             var v = new float[lr * lc];
             for (int i = 0; i < v.Length; i++) v[i] = (float)rng.NextDouble();
 
             var cost = new float[rows * cols];
-            float rough = Math.Max(0f, roughness);
+            float rough = Math.Max(0f, roughness); //no negatives
             for (int r = 0; r < rows; r++)
             for (int c = 0; c < cols; c++)
             {
-                float fr = (float)r / Lattice, fc = (float)c / Lattice;
-                int r0 = (int)fr, c0 = (int)fc;
-                float tr = Smooth(fr - r0), tc = Smooth(fc - c0);
-                float a = Lerp(v[r0 * lc + c0], v[r0 * lc + c0 + 1], tc);
-                float b = Lerp(v[(r0 + 1) * lc + c0], v[(r0 + 1) * lc + c0 + 1], tc);
-                cost[r * cols + c] = 1f + rough * Lerp(a, b, tr);// минимум 1
-            }
+                float fr = (float)r / Lattice, fc = (float)c / Lattice; //place in the lattice
+                    int r0 = (int)fr, c0 = (int)fc;
+                float tr = Smooth(fr - r0), tc = Smooth(fc - c0); //how far
+                float a = Lerp(v[r0 * lc + c0], v[r0 * lc + c0 + 1], tc); //bottom
+                float b = Lerp(v[(r0 + 1) * lc + c0], v[(r0 + 1) * lc + c0 + 1], tc); //top
+                cost[r * cols + c] = 1f + rough * Lerp(a, b, tr);//cost min 1, max 1+roughness
+                }
             return cost;
         }
 
-        // Минимальная очередь с приоритетом
+        //List min first
         class MinHeap
         {
             readonly List<float> keys = new List<float>();
@@ -258,7 +254,7 @@ namespace LevelGen
                 }
             }
 
-            public int Pop()
+            public int Pop() //take first element put last el in its place and swap
             {
                 int top = vals[0];
                 int last = keys.Count - 1;
@@ -283,13 +279,13 @@ namespace LevelGen
             }
         }
 
-        // Другое
-
+        //changing corridor width
         static float CorridorWidth(LevelSettings s, float gapStart, float gapEnd, float y)
         {
             return Lerp(gapStart, gapEnd, Clamp01(y / s.Length));// чем выше, тем теснее
         }
 
+        //counting length of the path ------------------------------- стоимость пути
         static Vec2 PointAlong(List<Vec2> path, float t)
         {
             float total = 0f;
@@ -308,6 +304,7 @@ namespace LevelGen
             return path[path.Count - 1];
         }
 
+        //finding smallest distance from point to path
         static float DistanceToPath(List<Vec2> path, float x, float y, float reach)
         {
             float best = float.MaxValue;
@@ -321,6 +318,7 @@ namespace LevelGen
             return best;
         }
 
+        //finds closest distance to the center of circle
         static float DistToSegment(float px, float py, Vec2 a, Vec2 b)
         {
             float abx = b.X - a.X, aby = b.Y - a.Y;
@@ -331,6 +329,7 @@ namespace LevelGen
             return (float)Math.Sqrt(dx * dx + dy * dy);
         }
 
+        //distance between two points pifagor
         static float Dist(Vec2 a, Vec2 b)
         {
             float dx = b.X - a.X, dy = b.Y - a.Y;
@@ -341,7 +340,7 @@ namespace LevelGen
         static float Clamp01(float t) { return t < 0 ? 0 : (t > 1 ? 1 : t); }
         static float Smooth(float t) { return t * t * (3f - 2f * t); }
 
-        // Сетка для поиска соседей
+        //making grid
         class SpatialGrid
         {
             readonly float cell;
@@ -351,6 +350,7 @@ namespace LevelGen
 
             static long Key(int cx, int cy) { return ((long)cx << 32) ^ (uint)cy; }
 
+            //adding obstacle to the grid -------------------------------------------
             public void Add(Obstacle o)
             {
                 int cx = (int)Math.Floor(o.Position.X / cell);
@@ -361,6 +361,7 @@ namespace LevelGen
                 list.Add(o);
             }
 
+            //checking for free space ------------------------------------------------
             public bool IsFree(float x, float y, float r, float gap)
             {
                 int cx = (int)Math.Floor(x / cell);
